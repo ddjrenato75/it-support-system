@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Portáteis — IT Support</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+
+  <main class="main">
+    <div class="page-header">
+      <div>
+        <h1>💻 Portáteis</h1>
+        <p class="page-subtitle">Inventário e gestão de equipamentos portáteis</p>
+      </div>
+      <button class="btn btn-primary" onclick="openNewPortatil()">+ Novo Portátil</button>
+    </div>
+
+    <div class="page-content">
+      <!-- Filter bar -->
+      <div class="toolbar">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="search-input" placeholder="Pesquisar por código, modelo, número de série…" oninput="filterTable()"/>
+        </div>
+        <select id="filter-status" onchange="filterTable()" style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);padding:9px 14px;font-family:'DM Sans',sans-serif;font-size:.88rem;outline:none">
+          <option value="">Todos os estados</option>
+          <option>Ativo</option>
+          <option>Estoque</option>
+          <option>Quebrado</option>
+          <option>Fazer Revisão</option>
+          <option>Externo</option>
+        </select>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>PC Código</th>
+              <th>Modelo</th>
+              <th>Status</th>
+              <th>Com quem está</th>
+              <th>Local</th>
+              <th>Processador</th>
+              <th>Garantia até</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div id="empty-state" class="empty-state" style="display:none">
+        <div class="empty-icon">💻</div>
+        <p>Nenhum portátil encontrado.</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- MODAL NOVO/EDITAR PORTÁTIL -->
+<div class="modal-overlay" id="modal-portatil">
+  <div class="modal" style="max-width:800px">
+    <div class="modal-header">
+      <h3 id="modal-title">Novo Portátil</h3>
+      <button class="modal-close" onclick="closeModal('modal-portatil')">✕</button>
+    </div>
+
+    <input type="hidden" id="doc-id"/>
+
+    <div class="tabs" id="form-tabs">
+      <button class="tab active" data-tab="tab-geral">📋 Geral</button>
+      <button class="tab" data-tab="tab-hardware">⚙️ Hardware</button>
+      <button class="tab" data-tab="tab-rede">🌐 Rede</button>
+      <button class="tab" data-tab="tab-aquisicao">📅 Aquisição</button>
+    </div>
+
+    <!-- TAB GERAL -->
+    <div id="tab-geral" class="tab-content">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>PC Código *</label>
+          <input type="text" id="f-pccodigo" placeholder="Ex: PC-001"/>
+        </div>
+        <div class="form-group">
+          <label>Status *</label>
+          <select id="f-status">
+            <option>Ativo</option>
+            <option>Estoque</option>
+            <option>Quebrado</option>
+            <option>Fazer Revisão</option>
+            <option>Externo</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Com quem está?</label>
+          <input type="text" id="f-comquem" placeholder="Nome do utilizador"/>
+        </div>
+        <div class="form-group">
+          <label>Local</label>
+          <input type="text" id="f-local" placeholder="Ex: Sala 3 — Piso 2"/>
+        </div>
+      </div>
+      <!-- Utilizadores que usaram -->
+      <div class="form-group" style="margin-top:16px">
+        <label>Utilizadores que usaram este PC — pressiona Enter para adicionar</label>
+        <div class="tags-input-wrapper" id="tags-utis">
+          <input type="text" placeholder="Ex: João Silva"/>
+        </div>
+        <input type="hidden" id="f-utilizadores"/>
+      </div>
+    </div>
+
+    <!-- TAB HARDWARE -->
+    <div id="tab-hardware" class="tab-content" style="display:none">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Modelo</label>
+          <input type="text" id="f-modelo" placeholder="Ex: Dell Latitude 5520"/>
+        </div>
+        <div class="form-group">
+          <label>Número de Série</label>
+          <input type="text" id="f-serie" placeholder="Ex: ABC123456"/>
+        </div>
+        <div class="form-group">
+          <label>Processador</label>
+          <input type="text" id="f-cpu" placeholder="Ex: Intel Core i7-1165G7"/>
+        </div>
+        <div class="form-group">
+          <label>Memória RAM</label>
+          <input type="text" id="f-ram" placeholder="Ex: 16 GB DDR4"/>
+        </div>
+        <div class="form-group">
+          <label>HD / SSD</label>
+          <input type="text" id="f-hd" placeholder="Ex: SSD 512 GB NVMe"/>
+        </div>
+        <div class="form-group">
+          <label>Carregador — Marca</label>
+          <input type="text" id="f-carregador-marca" placeholder="Ex: Dell"/>
+        </div>
+        <div class="form-group">
+          <label>Carregador — Voltagem</label>
+          <input type="text" id="f-carregador-volt" placeholder="Ex: 65W 19.5V"/>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB REDE -->
+    <div id="tab-rede" class="tab-content" style="display:none">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>MAC Ethernet</label>
+          <input type="text" id="f-mac-eth" placeholder="Ex: AA:BB:CC:DD:EE:FF"/>
+        </div>
+        <div class="form-group">
+          <label>MAC Wi-Fi</label>
+          <input type="text" id="f-mac-wifi" placeholder="Ex: 11:22:33:44:55:66"/>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB AQUISIÇÃO -->
+    <div id="tab-aquisicao" class="tab-content" style="display:none">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Data de Aquisição</label>
+          <input type="date" id="f-data-aquis"/>
+        </div>
+        <div class="form-group">
+          <label>Garantia até</label>
+          <input type="date" id="f-garantia"/>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-actions" style="margin-top:24px">
+      <button class="btn btn-secondary" onclick="closeModal('modal-portatil')">Cancelar</button>
+      <button class="btn btn-primary" onclick="savePortatil()">💾 Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL VER DETALHE PORTÁTIL -->
+<div class="modal-overlay" id="modal-detalhe">
+  <div class="modal" style="max-width:700px">
+    <div class="modal-header">
+      <h3 id="detalhe-titulo">Detalhe do Portátil</h3>
+      <button class="modal-close" onclick="closeModal('modal-detalhe')">✕</button>
+    </div>
+
+    <div class="tabs" id="detail-tabs">
+      <button class="tab active" data-tab="dtab-geral">📋 Geral</button>
+      <button class="tab" data-tab="dtab-hardware">⚙️ Hardware</button>
+      <button class="tab" data-tab="dtab-rede">🌐 Rede</button>
+      <button class="tab" data-tab="dtab-manut">🔧 Manutenções</button>
+    </div>
+
+    <div id="dtab-geral"    class="tab-content"></div>
+    <div id="dtab-hardware" class="tab-content" style="display:none"></div>
+    <div id="dtab-rede"     class="tab-content" style="display:none"></div>
+    <div id="dtab-manut"    class="tab-content" style="display:none">
+      <div style="display:flex;justify-content:flex-end;margin-bottom:16px">
+        <button class="btn btn-primary btn-sm" id="btn-add-manut" onclick="">+ Registar Manutenção</button>
+      </div>
+      <div id="manut-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL MANUTENÇÃO -->
+<div class="modal-overlay" id="modal-manut">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <h3>🔧 Registar Manutenção</h3>
+      <button class="modal-close" onclick="closeModal('modal-manut')">✕</button>
+    </div>
+    <input type="hidden" id="manut-pc-id"/>
+    <input type="hidden" id="manut-pc-codigo"/>
+    <div class="form-group" style="margin-bottom:16px">
+      <label>Data e Hora *</label>
+      <input type="datetime-local" id="m-data"/>
+    </div>
+    <div class="form-group" style="margin-bottom:16px">
+      <label>Tipo / Título *</label>
+      <input type="text" id="m-titulo" placeholder="Ex: Instalação Office 365, Troca de impressora…"/>
+    </div>
+    <div class="form-group" style="margin-bottom:16px">
+      <label>Descrição detalhada</label>
+      <textarea id="m-desc" rows="4" placeholder="Descreve o que foi feito…"></textarea>
+    </div>
+    <div class="form-group" style="margin-bottom:16px">
+      <label>Técnico responsável</label>
+      <input type="text" id="m-tecnico" placeholder="Ex: Pedro Alves"/>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modal-manut')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveManutencao()">💾 Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="../js/firebase-config.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+let allDocs = [];
+let tagsUtis;
+let currentPcId = null;
+
+requireAuth('../index.html').then(() => {
+  loadSidebar('portateis');
+  loadPortateis();
+  tagsUtis = initTagsInput('tags-utis', 'f-utilizadores');
+
+  // Tab navigation for form
+  initTabs('#form-tabs');
+  initTabs('#detail-tabs');
+
+  // Pre-fill datetime for maintenance
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  document.getElementById('m-data').value = now.toISOString().slice(0,16);
+});
+
+async function loadPortateis() {
+  const snap = await db.collection('portateis').orderBy('pcCodigo').get();
+  allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  renderTable(allDocs);
+}
+
+function renderTable(data) {
+  const tbody = document.getElementById('tbody');
+  const empty = document.getElementById('empty-state');
+
+  if (!data.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  tbody.innerHTML = data.map(p => `
+    <tr>
+      <td><span class="badge badge-blue">💻 ${p.pcCodigo}</span></td>
+      <td>${p.modelo || '—'}</td>
+      <td>${statusBadge(p.status)}</td>
+      <td>${p.comQuem || '—'}</td>
+      <td>${p.local || '—'}</td>
+      <td>${p.processador || '—'}</td>
+      <td>${p.garantia || '—'}</td>
+      <td>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-secondary btn-sm" onclick="viewPortatil('${p.id}')">👁 Ver</button>
+          <button class="btn btn-secondary btn-sm" onclick="editPortatil('${p.id}')">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="deletePortatil('${p.id}','${p.pcCodigo}')">🗑</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+function filterTable() {
+  const q  = document.getElementById('search-input').value.toLowerCase();
+  const st = document.getElementById('filter-status').value;
+  renderTable(allDocs.filter(p =>
+    (!st || p.status === st) &&
+    (p.pcCodigo + p.modelo + p.numSerie + p.comQuem).toLowerCase().includes(q)
+  ));
+}
+
+function clearForm() {
+  ['doc-id','f-pccodigo','f-comquem','f-local','f-modelo','f-serie',
+   'f-cpu','f-ram','f-hd','f-carregador-marca','f-carregador-volt',
+   'f-mac-eth','f-mac-wifi','f-data-aquis','f-garantia'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('f-status').value = 'Ativo';
+  tagsUtis.setTags([]);
+  document.getElementById('modal-title').textContent = 'Novo Portátil';
+  // reset to first tab
+  document.querySelectorAll('#form-tabs .tab')[0].click();
+}
+
+function openNewPortatil() {
+  clearForm();
+  openModal('modal-portatil');
+}
+
+async function savePortatil() {
+  const id     = document.getElementById('doc-id').value;
+  const codigo = document.getElementById('f-pccodigo').value.trim();
+  if (!codigo) { showToast('O PC Código é obrigatório.', 'error'); return; }
+
+  const data = {
+    pcCodigo:         codigo,
+    status:           document.getElementById('f-status').value,
+    comQuem:          document.getElementById('f-comquem').value.trim(),
+    local:            document.getElementById('f-local').value.trim(),
+    modelo:           document.getElementById('f-modelo').value.trim(),
+    numSerie:         document.getElementById('f-serie').value.trim(),
+    processador:      document.getElementById('f-cpu').value.trim(),
+    memoria:          document.getElementById('f-ram').value.trim(),
+    hd:               document.getElementById('f-hd').value.trim(),
+    carregadorMarca:  document.getElementById('f-carregador-marca').value.trim(),
+    carregadorVolt:   document.getElementById('f-carregador-volt').value.trim(),
+    macEthernet:      document.getElementById('f-mac-eth').value.trim(),
+    macWifi:          document.getElementById('f-mac-wifi').value.trim(),
+    dataAquisicao:    document.getElementById('f-data-aquis').value,
+    garantia:         document.getElementById('f-garantia').value,
+    utilizadores:     tagsUtis.getTags(),
+    updatedAt:        firebase.firestore.FieldValue.serverTimestamp(),
+  };
+
+  try {
+    if (id) {
+      await db.collection('portateis').doc(id).update(data);
+      showToast('Portátil atualizado!', 'success');
+    } else {
+      data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+      await db.collection('portateis').add(data);
+      showToast('Portátil criado!', 'success');
+    }
+    closeModal('modal-portatil');
+    clearForm();
+    loadPortateis();
+  } catch(e) {
+    showToast('Erro ao guardar: ' + e.message, 'error');
+  }
+}
+
+function editPortatil(id) {
+  const p = allDocs.find(d => d.id === id);
+  if (!p) return;
+
+  document.getElementById('doc-id').value             = id;
+  document.getElementById('f-pccodigo').value         = p.pcCodigo          || '';
+  document.getElementById('f-status').value           = p.status            || 'Ativo';
+  document.getElementById('f-comquem').value          = p.comQuem           || '';
+  document.getElementById('f-local').value            = p.local             || '';
+  document.getElementById('f-modelo').value           = p.modelo            || '';
+  document.getElementById('f-serie').value            = p.numSerie          || '';
+  document.getElementById('f-cpu').value              = p.processador       || '';
+  document.getElementById('f-ram').value              = p.memoria           || '';
+  document.getElementById('f-hd').value               = p.hd               || '';
+  document.getElementById('f-carregador-marca').value = p.carregadorMarca   || '';
+  document.getElementById('f-carregador-volt').value  = p.carregadorVolt    || '';
+  document.getElementById('f-mac-eth').value          = p.macEthernet       || '';
+  document.getElementById('f-mac-wifi').value         = p.macWifi           || '';
+  document.getElementById('f-data-aquis').value       = p.dataAquisicao     || '';
+  document.getElementById('f-garantia').value         = p.garantia          || '';
+  tagsUtis.setTags(p.utilizadores || []);
+  document.getElementById('modal-title').textContent = 'Editar Portátil';
+  document.querySelectorAll('#form-tabs .tab')[0].click();
+  openModal('modal-portatil');
+}
+
+async function viewPortatil(id) {
+  const p = allDocs.find(d => d.id === id);
+  if (!p) return;
+  currentPcId = id;
+
+  document.getElementById('detalhe-titulo').textContent = `💻 ${p.pcCodigo}`;
+
+  const row = (label, val) => `
+    <div style="display:flex;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)">
+      <div style="min-width:180px;font-size:.82rem;color:var(--text2);font-weight:500">${label}</div>
+      <div style="font-size:.88rem">${val || '—'}</div>
+    </div>`;
+  const tags = arr => (arr && arr.length)
+    ? arr.map(t=>`<span class="badge badge-blue" style="margin:2px">${t}</span>`).join('')
+    : '—';
+
+  document.getElementById('dtab-geral').innerHTML = `
+    ${row('Status',       statusBadge(p.status))}
+    ${row('Com quem está', p.comQuem)}
+    ${row('Local',        p.local)}
+    ${row('Utilizadores', tags(p.utilizadores))}
+  `;
+
+  document.getElementById('dtab-hardware').innerHTML = `
+    ${row('Modelo',           p.modelo)}
+    ${row('Número de Série',  p.numSerie)}
+    ${row('Processador',      p.processador)}
+    ${row('Memória',          p.memoria)}
+    ${row('HD / SSD',         p.hd)}
+    ${row('Carregador Marca', p.carregadorMarca)}
+    ${row('Carregador Volt',  p.carregadorVolt)}
+  `;
+
+  document.getElementById('dtab-rede').innerHTML = `
+    ${row('MAC Ethernet', p.macEthernet)}
+    ${row('MAC Wi-Fi',    p.macWifi)}
+  `;
+
+  // Set up add maintenance button
+  document.getElementById('btn-add-manut').onclick = () => {
+    document.getElementById('manut-pc-id').value     = id;
+    document.getElementById('manut-pc-codigo').value = p.pcCodigo;
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    document.getElementById('m-data').value = now.toISOString().slice(0,16);
+    document.getElementById('m-titulo').value = '';
+    document.getElementById('m-desc').value = '';
+    document.getElementById('m-tecnico').value = '';
+    openModal('modal-manut');
+  };
+
+  loadManutencoes(id);
+
+  // Reset to first tab
+  document.querySelectorAll('#detail-tabs .tab')[0].click();
+  openModal('modal-detalhe');
+}
+
+async function loadManutencoes(pcId) {
+  const snap = await db.collection('manutencoes')
+    .where('pcId', '==', pcId)
+    .orderBy('data', 'desc')
+    .get();
+
+  const el = document.getElementById('manut-list');
+  if (snap.empty) {
+    el.innerHTML = '<div class="empty-state"><div class="empty-icon">🔧</div><p>Nenhuma manutenção registada.</p></div>';
+    return;
+  }
+
+  let html = '<div class="timeline">';
+  snap.forEach(doc => {
+    const m = doc.data();
+    html += `
+      <div class="timeline-item">
+        <div class="timeline-dot">🔧</div>
+        <div class="timeline-body">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <div class="timeline-title">${m.titulo}</div>
+            <button class="btn btn-danger btn-sm" onclick="deleteManut('${doc.id}','${pcId}')">🗑</button>
+          </div>
+          <div class="timeline-date">${formatDateTime(m.data)} ${m.tecnico ? '· '+m.tecnico : ''}</div>
+          <div class="timeline-desc">${m.descricao || ''}</div>
+        </div>
+      </div>`;
+  });
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+async function saveManutencao() {
+  const pcId    = document.getElementById('manut-pc-id').value;
+  const codigo  = document.getElementById('manut-pc-codigo').value;
+  const titulo  = document.getElementById('m-titulo').value.trim();
+  const dataVal = document.getElementById('m-data').value;
+
+  if (!titulo || !dataVal) {
+    showToast('Título e data são obrigatórios.', 'error'); return;
+  }
+
+  try {
+    await db.collection('manutencoes').add({
+      pcId,
+      pcCodigo:  codigo,
+      titulo,
+      data:      firebase.firestore.Timestamp.fromDate(new Date(dataVal)),
+      descricao: document.getElementById('m-desc').value.trim(),
+      tecnico:   document.getElementById('m-tecnico').value.trim(),
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+    showToast('Manutenção registada!', 'success');
+    closeModal('modal-manut');
+    loadManutencoes(pcId);
+  } catch(e) {
+    showToast('Erro: ' + e.message, 'error');
+  }
+}
+
+async function deleteManut(id, pcId) {
+  if (!confirm('Eliminar este registo de manutenção?')) return;
+  await db.collection('manutencoes').doc(id).delete();
+  showToast('Eliminado.', 'info');
+  loadManutencoes(pcId);
+}
+
+async function deletePortatil(id, codigo) {
+  if (!confirm(`Eliminar portátil "${codigo}"?`)) return;
+  try {
+    await db.collection('portateis').doc(id).delete();
+    showToast('Portátil eliminado.', 'info');
+    loadPortateis();
+  } catch(e) {
+    showToast('Erro ao eliminar.', 'error');
+  }
+}
+</script>
+</body>
+</html>

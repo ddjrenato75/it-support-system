@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard — IT Support</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+
+  <main class="main">
+    <div class="page-header">
+      <div>
+        <h1>Dashboard</h1>
+        <p class="page-subtitle">Visão geral do parque informático</p>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <!-- Stats -->
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card blue">
+          <div class="stat-icon">👤</div>
+          <div class="stat-value" id="stat-users">—</div>
+          <div class="stat-label">Utilizadores</div>
+        </div>
+        <div class="stat-card green">
+          <div class="stat-icon">💻</div>
+          <div class="stat-value" id="stat-ativos">—</div>
+          <div class="stat-label">Portáteis Ativos</div>
+        </div>
+        <div class="stat-card yellow">
+          <div class="stat-icon">🔧</div>
+          <div class="stat-value" id="stat-revisao">—</div>
+          <div class="stat-label">Para Revisão</div>
+        </div>
+        <div class="stat-card red">
+          <div class="stat-icon">💔</div>
+          <div class="stat-value" id="stat-quebrados">—</div>
+          <div class="stat-label">Quebrados</div>
+        </div>
+        <div class="stat-card blue">
+          <div class="stat-icon">📋</div>
+          <div class="stat-value" id="stat-manut">—</div>
+          <div class="stat-label">Manutenções</div>
+        </div>
+      </div>
+
+      <!-- Recent maintenance -->
+      <div class="card">
+        <div class="card-title">🔧 Manutenções Recentes</div>
+        <div id="recent-manut">
+          <div class="empty-state">
+            <div class="empty-icon">🔧</div>
+            <p>Nenhuma manutenção registada ainda.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="../js/firebase-config.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+requireAuth('../index.html').then(() => {
+  loadSidebar('dashboard');
+  loadStats();
+  loadRecentMaintenance();
+});
+
+async function loadStats() {
+  const [users, pcs, manut] = await Promise.all([
+    db.collection('utilizadores').get(),
+    db.collection('portateis').get(),
+    db.collection('manutencoes').get(),
+  ]);
+
+  document.getElementById('stat-users').textContent   = users.size;
+  document.getElementById('stat-manut').textContent   = manut.size;
+
+  let ativos = 0, revisao = 0, quebrados = 0;
+  pcs.forEach(d => {
+    const s = d.data().status;
+    if (s === 'Ativo')           ativos++;
+    if (s === 'Fazer Revisão')   revisao++;
+    if (s === 'Quebrado')        quebrados++;
+  });
+  document.getElementById('stat-ativos').textContent    = ativos;
+  document.getElementById('stat-revisao').textContent   = revisao;
+  document.getElementById('stat-quebrados').textContent = quebrados;
+}
+
+async function loadRecentMaintenance() {
+  const snap = await db.collection('manutencoes')
+    .orderBy('data', 'desc').limit(8).get();
+
+  if (snap.empty) return;
+
+  let html = '<div class="timeline">';
+  snap.forEach(doc => {
+    const m = doc.data();
+    html += `
+      <div class="timeline-item">
+        <div class="timeline-dot">🔧</div>
+        <div class="timeline-body">
+          <div class="timeline-title">${m.titulo || 'Manutenção'} — <span style="color:var(--accent)">${m.pcCodigo || ''}</span></div>
+          <div class="timeline-date">${formatDateTime(m.data)}</div>
+          <div class="timeline-desc">${m.descricao || ''}</div>
+        </div>
+      </div>`;
+  });
+  html += '</div>';
+  document.getElementById('recent-manut').innerHTML = html;
+}
+</script>
+</body>
+</html>

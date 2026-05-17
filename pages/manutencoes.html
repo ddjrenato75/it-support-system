@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Manutenções — IT Support</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+
+  <main class="main">
+    <div class="page-header">
+      <div>
+        <h1>🔧 Manutenções</h1>
+        <p class="page-subtitle">Histórico completo de todas as manutenções</p>
+      </div>
+      <button class="btn btn-primary" onclick="openNewManut()">+ Nova Manutenção</button>
+    </div>
+
+    <div class="page-content">
+      <div class="toolbar">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="search-input" placeholder="Pesquisar por título, PC código, técnico…" oninput="filterList()"/>
+        </div>
+        <input type="date" id="filter-date" onchange="filterList()"
+          style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);padding:9px 14px;font-family:'DM Sans',sans-serif;font-size:.88rem;outline:none"/>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Data / Hora</th>
+              <th>PC Código</th>
+              <th>Título</th>
+              <th>Descrição</th>
+              <th>Técnico</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div id="empty-state" class="empty-state" style="display:none">
+        <div class="empty-icon">🔧</div>
+        <p>Nenhuma manutenção encontrada.</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- MODAL NOVA MANUTENÇÃO -->
+<div class="modal-overlay" id="modal-manut">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <h3 id="modal-title">Nova Manutenção</h3>
+      <button class="modal-close" onclick="closeModal('modal-manut')">✕</button>
+    </div>
+    <input type="hidden" id="doc-id"/>
+
+    <div class="form-group" style="margin-bottom:16px">
+      <label>PC Código *</label>
+      <input type="text" id="m-pc" list="pc-list" placeholder="Ex: PC-001"/>
+      <datalist id="pc-list"></datalist>
+    </div>
+    <div class="form-group" style="margin-bottom:16px">
+      <label>Data e Hora *</label>
+      <input type="datetime-local" id="m-data"/>
+    </div>
+    <div class="form-group" style="margin-bottom:16px">
+      <label>Tipo / Título *</label>
+      <input type="text" id="m-titulo" placeholder="Ex: Atualização Office 365, Limpeza de vírus…"/>
+    </div>
+    <div class="form-group" style="margin-bottom:16px">
+      <label>Descrição detalhada</label>
+      <textarea id="m-desc" rows="4" placeholder="Descreve o que foi feito…"></textarea>
+    </div>
+    <div class="form-group" style="margin-bottom:16px">
+      <label>Técnico responsável</label>
+      <input type="text" id="m-tecnico" placeholder="Ex: Pedro Alves"/>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modal-manut')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveManut()">💾 Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="../js/firebase-config.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+let allDocs = [];
+let pcCodigos = [];
+
+requireAuth('../index.html').then(() => {
+  loadSidebar('manutencoes');
+  loadManutencoes();
+  loadPcCodigos();
+  // Pre-fill datetime
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  document.getElementById('m-data').value = now.toISOString().slice(0,16);
+});
+
+async function loadPcCodigos() {
+  const snap = await db.collection('portateis').get();
+  pcCodigos = snap.docs.map(d => d.data().pcCodigo).filter(Boolean);
+  const list = document.getElementById('pc-list');
+  list.innerHTML = pcCodigos.map(c => `<option value="${c}">`).join('');
+}
+
+async function loadManutencoes() {
+  const snap = await db.collection('manutencoes').orderBy('data', 'desc').get();
+  allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  renderTable(allDocs);
+}
+
+function renderTable(data) {
+  const tbody = document.getElementById('tbody');
+  const empty = document.getElementById('empty-state');
+
+  if (!data.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  tbody.innerHTML = data.map(m => `
+    <tr>
+      <td style="white-space:nowrap">${formatDateTime(m.data)}</td>
+      <td><span class="badge badge-blue">💻 ${m.pcCodigo || '—'}</span></td>
+      <td><strong>${m.titulo}</strong></td>
+      <td style="max-width:300px;color:var(--text2);font-size:.84rem">${m.descricao || '—'}</td>
+      <td>${m.tecnico || '—'}</td>
+      <td>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-secondary btn-sm" onclick="editManut('${m.id}')">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteManut('${m.id}')">🗑</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+function filterList() {
+  const q    = document.getElementById('search-input').value.toLowerCase();
+  const date = document.getElementById('filter-date').value;
+
+  renderTable(allDocs.filter(m => {
+    const matchQ = (m.titulo + m.pcCodigo + (m.tecnico||'')).toLowerCase().includes(q);
+    let matchDate = true;
+    if (date && m.data) {
+      const d = m.data.toDate ? m.data.toDate() : new Date(m.data);
+      matchDate = d.toISOString().startsWith(date);
+    }
+    return matchQ && matchDate;
+  }));
+}
+
+function openNewManut() {
+  document.getElementById('doc-id').value   = '';
+  document.getElementById('m-pc').value     = '';
+  document.getElementById('m-titulo').value = '';
+  document.getElementById('m-desc').value   = '';
+  document.getElementById('m-tecnico').value= '';
+  document.getElementById('modal-title').textContent = 'Nova Manutenção';
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  document.getElementById('m-data').value = now.toISOString().slice(0,16);
+  openModal('modal-manut');
+}
+
+function editManut(id) {
+  const m = allDocs.find(d => d.id === id);
+  if (!m) return;
+
+  document.getElementById('doc-id').value    = id;
+  document.getElementById('m-pc').value      = m.pcCodigo  || '';
+  document.getElementById('m-titulo').value  = m.titulo    || '';
+  document.getElementById('m-desc').value    = m.descricao || '';
+  document.getElementById('m-tecnico').value = m.tecnico   || '';
+
+  if (m.data) {
+    const d = m.data.toDate ? m.data.toDate() : new Date(m.data);
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    document.getElementById('m-data').value = d.toISOString().slice(0,16);
+  }
+
+  document.getElementById('modal-title').textContent = 'Editar Manutenção';
+  openModal('modal-manut');
+}
+
+async function saveManut() {
+  const id     = document.getElementById('doc-id').value;
+  const pc     = document.getElementById('m-pc').value.trim();
+  const titulo = document.getElementById('m-titulo').value.trim();
+  const dataV  = document.getElementById('m-data').value;
+
+  if (!titulo || !dataV) {
+    showToast('Título e data são obrigatórios.', 'error'); return;
+  }
+
+  // Find pcId from portateis
+  let pcId = null;
+  if (pc) {
+    const snap = await db.collection('portateis').where('pcCodigo','==',pc).limit(1).get();
+    if (!snap.empty) pcId = snap.docs[0].id;
+  }
+
+  const data = {
+    pcCodigo:  pc,
+    pcId:      pcId,
+    titulo,
+    data:      firebase.firestore.Timestamp.fromDate(new Date(dataV)),
+    descricao: document.getElementById('m-desc').value.trim(),
+    tecnico:   document.getElementById('m-tecnico').value.trim(),
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  };
+
+  try {
+    if (id) {
+      await db.collection('manutencoes').doc(id).update(data);
+      showToast('Manutenção atualizada!', 'success');
+    } else {
+      data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+      await db.collection('manutencoes').add(data);
+      showToast('Manutenção registada!', 'success');
+    }
+    closeModal('modal-manut');
+    loadManutencoes();
+  } catch(e) {
+    showToast('Erro: ' + e.message, 'error');
+  }
+}
+
+async function deleteManut(id) {
+  if (!confirm('Eliminar este registo?')) return;
+  await db.collection('manutencoes').doc(id).delete();
+  showToast('Eliminado.', 'info');
+  loadManutencoes();
+}
+</script>
+</body>
+</html>
