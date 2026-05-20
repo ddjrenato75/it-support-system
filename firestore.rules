@@ -1,0 +1,101 @@
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Apenas utilizadores autenticados podem aceder aos dados.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Identifica um administrador.
+    function isAdmin() {
+      return request.auth.token.admin == true
+        || request.auth.token.email in [
+          "ddjrenato75@gmail.com"
+        ];
+    }
+
+    function validString(field) {
+      return request.resource.data[field] is string
+        && request.resource.data[field].size() > 0;
+    }
+
+    function validStringOrEmpty(field) {
+      return !(field in request.resource.data)
+        || request.resource.data[field] is string;
+    }
+
+    function validStringArray(field) {
+      return !(field in request.resource.data)
+        || request.resource.data[field] is list;
+    }
+
+    function validTimestamp(field) {
+      return !(field in request.resource.data)
+        || request.resource.data[field] is timestamp;
+    }
+
+    function createdAtUnchanged() {
+      return resource == null
+        || !(resource.data.createdAt is timestamp)
+        || request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    match /utilizadores/{userId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn()
+        && isAdmin()
+        && validString('nome')
+        && validStringOrEmpty('cargo')
+        && validStringOrEmpty('setor')
+        && validStringOrEmpty('chefe')
+        && validStringArray('pcCodigos')
+        && validStringArray('emails')
+        && validStringArray('programas')
+        && validStringArray('pstCaminhos')
+        && validStringArray('impressoras')
+        && validTimestamp('updatedAt')
+        && createdAtUnchanged();
+    }
+
+    match /portateis/{portatilId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn()
+        && isAdmin()
+        && validString('pcCodigo')
+        && validStringOrEmpty('modelo')
+        && validStringOrEmpty('local')
+        && validStringOrEmpty('processador')
+        && validStringOrEmpty('garantia')
+        && validStringOrEmpty('numSerie')
+        && validStringOrEmpty('carregadorMarca')
+        && validStringOrEmpty('carregadorVolt')
+        && validStringOrEmpty('macEthernet')
+        && validStringOrEmpty('macWifi')
+        && validStringOrEmpty('comQuem')
+        && validStringOrEmpty('utilizadorAtualId')
+        && validStringArray('utilizadores')
+        && validStringArray('usuariosHistoricoIds')
+        && request.resource.data.status in ['Ativo','Estoque','Quebrado','Fazer Revisão','Externo']
+        && validTimestamp('updatedAt')
+        && createdAtUnchanged();
+    }
+
+    match /manutencoes/{manutencaoId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn()
+        && isAdmin()
+        && validString('titulo')
+        && validStringOrEmpty('pcCodigo')
+        && validStringOrEmpty('userNome')
+        && validStringOrEmpty('tecnico')
+        && validStringOrEmpty('descricao')
+        && request.resource.data.data is timestamp
+        && validTimestamp('updatedAt')
+        && createdAtUnchanged();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -19,6 +19,18 @@ function showToast(message, type = 'info', duration = 3500) {
   }, duration);
 }
 
+// ── HTML ESCAPE ─────────────────────────────────────────────────
+function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/\//g, '&#x2F;');
+}
+
 // ── STATUS BADGE ─────────────────────────────────────────────
 function statusBadge(status) {
   const map = {
