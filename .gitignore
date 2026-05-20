@@ -38,3 +38,4 @@ out/
 # Firebase local debug
 firebase-debug.log
 firebase-debug.*.log
+.claude/

@@ -197,17 +197,17 @@ function renderTable(data) {
   empty.style.display = 'none';
   tbody.innerHTML = data.map(u => `
     <tr>
-      <td><strong>${u.nome}</strong></td>
-      <td>${u.cargo || '—'}</td>
-      <td>${u.setor || '—'}</td>
-      <td>${u.chefe || '—'}</td>
+      <td><strong>${escapeHtml(u.nome)}</strong></td>
+      <td>${escapeHtml(u.cargo || '—')}</td>
+      <td>${escapeHtml(u.setor || '—')}</td>
+      <td>${escapeHtml(u.chefe || '—')}</td>
       <td>${renderPcCodes(u.pcCodigos)}</td>
-      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${(u.emails || []).join(', ') || '—'}</td>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${escapeHtml((u.emails || []).join(', ') || '—')}</td>
       <td>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn btn-secondary btn-sm" onclick="viewUtilizador('${u.id}')">👁 Ver</button>
-          <button class="btn btn-secondary btn-sm" onclick="editUtilizador('${u.id}')">✏️</button>
-          <button class="btn btn-danger btn-sm" onclick="deleteUtilizador('${u.id}','${u.nome}')">🗑</button>
+          <button class="btn btn-secondary btn-sm" onclick="viewUtilizador(${JSON.stringify(u.id)})">👁 Ver</button>
+          <button class="btn btn-secondary btn-sm" onclick="editUtilizador(${JSON.stringify(u.id)})">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteUtilizador(${JSON.stringify(u.id)}, ${JSON.stringify(u.nome)})">🗑</button>
         </div>
       </td>
     </tr>`).join('');
@@ -216,11 +216,12 @@ function renderTable(data) {
 function renderPcCodes(codes) {
   if (!codes || !codes.length) return '—';
   return codes.map(code => {
+    const safeCode = escapeHtml(code);
     const portatil = pcMap[code];
     if (portatil) {
-      return `<a href="portateis.html?id=${portatil.id}" class="badge badge-link">${code}</a>`;
+      return `<a href="portateis.html?id=${encodeURIComponent(portatil.id)}" class="badge badge-link">${safeCode}</a>`;
     }
-    return `<span class="badge badge-blue">${code}</span>`;
+    return `<span class="badge badge-blue">${safeCode}</span>`;
   }).join(' ');
 }
 

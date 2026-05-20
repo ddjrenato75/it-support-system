@@ -110,9 +110,9 @@ async function loadRecentMaintenance() {
       <div class="timeline-item">
         <div class="timeline-dot">🔧</div>
         <div class="timeline-body">
-          <div class="timeline-title">${m.titulo || 'Manutenção'} — <span style="color:var(--accent)">${m.pcCodigo || ''}</span></div>
+          <div class="timeline-title">${escapeHtml(m.titulo || 'Manutenção')} — <span style="color:var(--accent)">${escapeHtml(m.pcCodigo || '')}</span></div>
           <div class="timeline-date">${formatDateTime(m.data)}</div>
-          <div class="timeline-desc">${m.descricao || ''}</div>
+          <div class="timeline-desc">${escapeHtml(m.descricao || '')}</div>
         </div>
       </div>`;
   });

@@ -312,28 +312,29 @@ function renderTable(data) {
 
   tbody.innerHTML = data.map(p => `
     <tr>
-      <td><span class="badge badge-blue">💻 ${p.pcCodigo}</span></td>
-      <td>${p.modelo || '—'}</td>
+      <td><span class="badge badge-blue">💻 ${escapeHtml(p.pcCodigo)}</span></td>
+      <td>${escapeHtml(p.modelo || '—')}</td>
       <td>${statusBadge(p.status)}</td>
       <td>${renderUserLink(p.utilizadorAtualId, p.comQuem)}</td>
-      <td>${p.local || '—'}</td>
-      <td>${p.processador || '—'}</td>
-      <td>${p.garantia || '—'}</td>
+      <td>${escapeHtml(p.local || '—')}</td>
+      <td>${escapeHtml(p.processador || '—')}</td>
+      <td>${escapeHtml(p.garantia || '—')}</td>
       <td>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn btn-secondary btn-sm" onclick="viewPortatil('${p.id}')">👁 Ver</button>
-          <button class="btn btn-secondary btn-sm" onclick="editPortatil('${p.id}')">✏️</button>
-          <button class="btn btn-danger btn-sm" onclick="deletePortatil('${p.id}','${p.pcCodigo}')">🗑</button>
+          <button class="btn btn-secondary btn-sm" onclick="viewPortatil(${JSON.stringify(p.id)})">👁 Ver</button>
+          <button class="btn btn-secondary btn-sm" onclick="editPortatil(${JSON.stringify(p.id)})">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="deletePortatil(${JSON.stringify(p.id)}, ${JSON.stringify(p.pcCodigo)})">🗑</button>
         </div>
       </td>
     </tr>`).join('');
 }
 
 function renderUserLink(userId, name) {
+  const safeName = escapeHtml(name || 'Utilizador');
   if (userId) {
-    return `<a href="utilizadores.html?id=${userId}" class="badge badge-link">${name || 'Utilizador'}</a>`;
+    return `<a href="utilizadores.html?id=${encodeURIComponent(userId)}" class="badge badge-link">${safeName}</a>`;
   }
-  return name ? `<span>${name}</span>` : '—';
+  return name ? `<span>${safeName}</span>` : '—';
 }
 
 function filterTable() {
