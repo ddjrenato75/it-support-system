@@ -1,0 +1,41 @@
+# Sistema operacional
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Editor/IDE
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# Logs e arquivos temporários
+*.log
+*.tmp
+*.cache
+*.swp
+*~
+
+# Node / pacotes locais
+node_modules/
+
+# Variáveis de ambiente / segredos
+.env
+.env.*
+*.env
+*.secret
+*.key
+
+# Build/produção (se usar bundlers)
+dist/
+build/
+out/
+.cache/
+
+# Firebase local debug
+firebase-debug.log
+firebase-debug.*.log
+.claude/

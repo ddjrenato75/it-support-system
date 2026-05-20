@@ -19,9 +19,11 @@ const db = firebase.firestore();
 
 // Verificar autenticação em páginas protegidas
 function requireAuth(redirectTo = '../index.html') {
+  document.documentElement.style.visibility = 'hidden';
   return new Promise((resolve, reject) => {
     auth.onAuthStateChanged(user => {
       if (user) {
+        document.documentElement.style.visibility = 'visible';
         resolve(user);
       } else {
         window.location.href = redirectTo;
