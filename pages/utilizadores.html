@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Utilizadores — IT Support</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+
+  <main class="main">
+    <div class="page-header">
+      <div>
+        <h1>👤 Utilizadores</h1>
+        <p class="page-subtitle">Gestão de utilizadores e equipamentos associados</p>
+      </div>
+      <button class="btn btn-primary" onclick="openModal('modal-utilizador')">+ Novo Utilizador</button>
+    </div>
+
+    <div class="page-content">
+      <div class="toolbar">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="search-input" placeholder="Pesquisar por nome, setor, cargo…" oninput="filterTable()"/>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table id="table-utilizadores">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Cargo</th>
+              <th>Setor</th>
+              <th>Chefe</th>
+              <th>PC Código</th>
+              <th>Email(s)</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div id="empty-state" class="empty-state" style="display:none">
+        <div class="empty-icon">👤</div>
+        <p>Nenhum utilizador encontrado.</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- MODAL NOVO/EDITAR UTILIZADOR -->
+<div class="modal-overlay" id="modal-utilizador">
+  <div class="modal" style="max-width:750px">
+    <div class="modal-header">
+      <h3 id="modal-title">Novo Utilizador</h3>
+      <button class="modal-close" onclick="closeModal('modal-utilizador')">✕</button>
+    </div>
+
+    <input type="hidden" id="doc-id"/>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Nome completo *</label>
+        <input type="text" id="f-nome" placeholder="Ex: João Silva"/>
+      </div>
+      <div class="form-group">
+        <label>Cargo *</label>
+        <input type="text" id="f-cargo" placeholder="Ex: Técnico de IT"/>
+      </div>
+      <div class="form-group">
+        <label>Setor</label>
+        <input type="text" id="f-setor" placeholder="Ex: Informática"/>
+      </div>
+      <div class="form-group">
+        <label>Chefe / Responsável</label>
+        <input type="text" id="f-chefe" placeholder="Ex: Ana Costa"/>
+      </div>
+    </div>
+
+    <!-- PC Código (tags) -->
+    <div class="form-group" style="margin-top:16px">
+      <label>PC Código(s) — pressiona Enter para adicionar</label>
+      <div class="tags-input-wrapper" id="tags-pc">
+        <input type="text" placeholder="Ex: PC-001"/>
+      </div>
+      <input type="hidden" id="f-pc-codigos"/>
+    </div>
+
+    <!-- Emails (tags) -->
+    <div class="form-group" style="margin-top:16px">
+      <label>Email(s) — pressiona Enter para adicionar</label>
+      <div class="tags-input-wrapper" id="tags-email">
+        <input type="text" placeholder="Ex: joao@empresa.com"/>
+      </div>
+      <input type="hidden" id="f-emails"/>
+    </div>
+
+    <!-- Programas (tags) -->
+    <div class="form-group" style="margin-top:16px">
+      <label>Programas utilizados — pressiona Enter para adicionar</label>
+      <div class="tags-input-wrapper" id="tags-programas">
+        <input type="text" placeholder="Ex: AutoCAD, Office 365"/>
+      </div>
+      <input type="hidden" id="f-programas"/>
+    </div>
+
+    <!-- PSTs -->
+    <div class="form-group" style="margin-top:16px">
+      <label>Caminho PST(s) — pressiona Enter para adicionar</label>
+      <div class="tags-input-wrapper" id="tags-pst">
+        <input type="text" placeholder="Ex: \\servidor\pst\joao.pst"/>
+      </div>
+      <input type="hidden" id="f-pst"/>
+    </div>
+
+    <!-- Impressoras -->
+    <div class="form-group" style="margin-top:16px">
+      <label>Impressoras utilizadas — pressiona Enter para adicionar</label>
+      <div class="tags-input-wrapper" id="tags-impressoras">
+        <input type="text" placeholder="Ex: HP LaserJet Pro"/>
+      </div>
+      <input type="hidden" id="f-impressoras"/>
+    </div>
+
+    <div class="form-actions" style="margin-top:24px">
+      <button class="btn btn-secondary" onclick="closeModal('modal-utilizador')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveUtilizador()">💾 Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL VER DETALHE -->
+<div class="modal-overlay" id="modal-detalhe">
+  <div class="modal" style="max-width:650px">
+    <div class="modal-header">
+      <h3 id="detalhe-nome">Detalhe do Utilizador</h3>
+      <button class="modal-close" onclick="closeModal('modal-detalhe')">✕</button>
+    </div>
+    <div id="detalhe-body"></div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="../js/firebase-config.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+let allDocs = [];
+let pcMap = {};
+let tagsPc, tagsEmail, tagsProgramas, tagsPst, tagsImpressoras;
+
+requireAuth('../index.html').then(async () => {
+  loadSidebar('utilizadores');
+  await loadPortateisMap();
+  await loadUtilizadores();
+  tagsPc          = initTagsInput('tags-pc', 'f-pc-codigos');
+  tagsEmail       = initTagsInput('tags-email', 'f-emails');
+  tagsProgramas   = initTagsInput('tags-programas', 'f-programas');
+  tagsPst         = initTagsInput('tags-pst', 'f-pst');
+  tagsImpressoras = initTagsInput('tags-impressoras', 'f-impressoras');
+});
+
+async function loadPortateisMap() {
+  const snap = await db.collection('portateis').get();
+  pcMap = {};
+  snap.docs.forEach(doc => {
+    const item = doc.data();
+    if (item.pcCodigo) pcMap[item.pcCodigo] = { id: doc.id, ...item };
+  });
+}
+
+async function loadUtilizadores() {
+  const snap = await db.collection('utilizadores').orderBy('nome').get();
+  allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  renderTable(allDocs);
+  const openId = getQueryParam('id');
+  if (openId) viewUtilizador(openId);
+}
+
+function renderTable(data) {
+  const tbody = document.getElementById('tbody');
+  const empty = document.getElementById('empty-state');
+
+  if (!data.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+
+  empty.style.display = 'none';
+  tbody.innerHTML = data.map(u => `
+    <tr>
+      <td><strong>${u.nome}</strong></td>
+      <td>${u.cargo || '—'}</td>
+      <td>${u.setor || '—'}</td>
+      <td>${u.chefe || '—'}</td>
+      <td>${renderPcCodes(u.pcCodigos)}</td>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${(u.emails || []).join(', ') || '—'}</td>
+      <td>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-secondary btn-sm" onclick="viewUtilizador('${u.id}')">👁 Ver</button>
+          <button class="btn btn-secondary btn-sm" onclick="editUtilizador('${u.id}')">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteUtilizador('${u.id}','${u.nome}')">🗑</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+function renderPcCodes(codes) {
+  if (!codes || !codes.length) return '—';
+  return codes.map(code => {
+    const portatil = pcMap[code];
+    if (portatil) {
+      return `<a href="portateis.html?id=${portatil.id}" class="badge badge-link">${code}</a>`;
+    }
+    return `<span class="badge badge-blue">${code}</span>`;
+  }).join(' ');
+}
+
+function filterTable() {
+  const q = document.getElementById('search-input').value.toLowerCase();
+  renderTable(allDocs.filter(u =>
+    (u.nome + u.cargo + u.setor + u.chefe + (u.pcCodigos || []).join(' ')).toLowerCase().includes(q)
+  ));
+}
+
+function clearForm() {
+  ['f-nome','f-cargo','f-setor','f-chefe','doc-id'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  tagsPc.setTags([]);
+  tagsEmail.setTags([]);
+  tagsProgramas.setTags([]);
+  tagsPst.setTags([]);
+  tagsImpressoras.setTags([]);
+  document.getElementById('modal-title').textContent = 'Novo Utilizador';
+}
+
+document.getElementById('modal-utilizador').addEventListener('click', e => {
+  if (e.target === document.getElementById('modal-utilizador')) {
+    clearForm();
+  }
+});
+
+function openNewModal() {
+  clearForm();
+  openModal('modal-utilizador');
+}
+
+async function saveUtilizador() {
+  const id   = document.getElementById('doc-id').value;
+  const nome = document.getElementById('f-nome').value.trim();
+  if (!nome) { showToast('O nome é obrigatório.', 'error'); return; }
+
+  await loadPortateisMap();
+  const pcCodigos = tagsPc.getTags();
+  const pcs = pcCodigos.map(code => pcMap[code]?.id).filter(Boolean);
+
+  const data = {
+    nome,
+    cargo:         document.getElementById('f-cargo').value.trim(),
+    setor:         document.getElementById('f-setor').value.trim(),
+    chefe:         document.getElementById('f-chefe').value.trim(),
+    pcCodigos,
+    pcs,
+    emails:        tagsEmail.getTags(),
+    programas:     tagsProgramas.getTags(),
+    pstCaminhos:   tagsPst.getTags(),
+    impressoras:   tagsImpressoras.getTags(),
+    updatedAt:     firebase.firestore.FieldValue.serverTimestamp(),
+  };
+
+  try {
+    if (id) {
+      await db.collection('utilizadores').doc(id).update(data);
+      showToast('Utilizador atualizado!', 'success');
+    } else {
+      data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+      await db.collection('utilizadores').add(data);
+      showToast('Utilizador criado!', 'success');
+    }
+    closeModal('modal-utilizador');
+    clearForm();
+    loadUtilizadores();
+  } catch(e) {
+    showToast('Erro ao guardar: ' + e.message, 'error');
+  }
+}
+
+function editUtilizador(id) {
+  const u = allDocs.find(d => d.id === id);
+  if (!u) return;
+  document.getElementById('doc-id').value  = id;
+  document.getElementById('f-nome').value  = u.nome  || '';
+  document.getElementById('f-cargo').value = u.cargo || '';
+  document.getElementById('f-setor').value = u.setor || '';
+  document.getElementById('f-chefe').value = u.chefe || '';
+  tagsPc.setTags(u.pcCodigos || []);
+  tagsEmail.setTags(u.emails || []);
+  tagsProgramas.setTags(u.programas || []);
+  tagsPst.setTags(u.pstCaminhos || []);
+  tagsImpressoras.setTags(u.impressoras || []);
+  document.getElementById('modal-title').textContent = 'Editar Utilizador';
+  openModal('modal-utilizador');
+}
+
+function viewUtilizador(id) {
+  const u = allDocs.find(d => d.id === id);
+  if (!u) return;
+
+  document.getElementById('detalhe-nome').textContent = u.nome;
+
+  const row = (label, val) => `
+    <div style="display:flex;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)">
+      <div style="min-width:160px;font-size:.82rem;color:var(--text2);font-weight:500">${label}</div>
+      <div style="font-size:.88rem">${val || '—'}</div>
+    </div>`;
+
+  const tags = arr => (arr && arr.length)
+    ? arr.map(t => `<span class="badge badge-blue" style="margin:2px">${t}</span>`).join('')
+    : '—';
+
+  document.getElementById('detalhe-body').innerHTML = `
+    ${row('Cargo',      u.cargo)}
+    ${row('Setor',      u.setor)}
+    ${row('Chefe',      u.chefe)}
+    ${row('PC Código(s)', renderPcCodes(u.pcCodigos))}
+    ${row('Emails',     tags(u.emails))}
+    ${row('Programas',  tags(u.programas))}
+    ${row('PST Caminhos', tags(u.pstCaminhos))}
+    ${row('Impressoras',  tags(u.impressoras))}
+  `;
+  openModal('modal-detalhe');
+}
+
+async function deleteUtilizador(id, nome) {
+  if (!confirm(`Eliminar utilizador "${nome}"? Esta ação não pode ser desfeita.`)) return;
+  try {
+    await db.collection('utilizadores').doc(id).delete();
+    showToast('Utilizador eliminado.', 'info');
+    loadUtilizadores();
+  } catch(e) {
+    showToast('Erro ao eliminar.', 'error');
+  }
+}
+
+const _openModal = window.openModal;
+document.querySelector('[onclick="openModal(\'modal-utilizador\')"]')
+  ?.setAttribute('onclick', 'openNewModal()');
+</script>
+</body>
+</html>
