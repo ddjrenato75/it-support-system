@@ -153,22 +153,35 @@
 <script src="../js/sidebar.js"></script>
 <script>
 let allDocs = [];
+let pcMap = {};
 let tagsPc, tagsEmail, tagsProgramas, tagsPst, tagsImpressoras;
 
-requireAuth('../index.html').then(() => {
+requireAuth('../index.html').then(async () => {
   loadSidebar('utilizadores');
-  loadUtilizadores();
-  tagsPc        = initTagsInput('tags-pc',         'f-pc-codigos');
-  tagsEmail     = initTagsInput('tags-email',      'f-emails');
-  tagsProgramas = initTagsInput('tags-programas',  'f-programas');
-  tagsPst       = initTagsInput('tags-pst',        'f-pst');
+  await loadPortateisMap();
+  await loadUtilizadores();
+  tagsPc          = initTagsInput('tags-pc', 'f-pc-codigos');
+  tagsEmail       = initTagsInput('tags-email', 'f-emails');
+  tagsProgramas   = initTagsInput('tags-programas', 'f-programas');
+  tagsPst         = initTagsInput('tags-pst', 'f-pst');
   tagsImpressoras = initTagsInput('tags-impressoras', 'f-impressoras');
 });
+
+async function loadPortateisMap() {
+  const snap = await db.collection('portateis').get();
+  pcMap = {};
+  snap.docs.forEach(doc => {
+    const item = doc.data();
+    if (item.pcCodigo) pcMap[item.pcCodigo] = { id: doc.id, ...item };
+  });
+}
 
 async function loadUtilizadores() {
   const snap = await db.collection('utilizadores').orderBy('nome').get();
   allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
   renderTable(allDocs);
+  const openId = getQueryParam('id');
+  if (openId) viewUtilizador(openId);
 }
 
 function renderTable(data) {
@@ -180,18 +193,18 @@ function renderTable(data) {
     empty.style.display = 'block';
     return;
   }
-  empty.style.display = 'none';
 
+  empty.style.display = 'none';
   tbody.innerHTML = data.map(u => `
     <tr>
       <td><strong>${u.nome}</strong></td>
       <td>${u.cargo || '—'}</td>
       <td>${u.setor || '—'}</td>
       <td>${u.chefe || '—'}</td>
-      <td>${(u.pcCodigos || []).map(p => `<span class="badge badge-blue">${p}</span>`).join(' ') || '—'}</td>
+      <td>${renderPcCodes(u.pcCodigos)}</td>
       <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${(u.emails || []).join(', ') || '—'}</td>
       <td>
-        <div style="display:flex;gap:6px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button class="btn btn-secondary btn-sm" onclick="viewUtilizador('${u.id}')">👁 Ver</button>
           <button class="btn btn-secondary btn-sm" onclick="editUtilizador('${u.id}')">✏️</button>
           <button class="btn btn-danger btn-sm" onclick="deleteUtilizador('${u.id}','${u.nome}')">🗑</button>
@@ -200,10 +213,21 @@ function renderTable(data) {
     </tr>`).join('');
 }
 
+function renderPcCodes(codes) {
+  if (!codes || !codes.length) return '—';
+  return codes.map(code => {
+    const portatil = pcMap[code];
+    if (portatil) {
+      return `<a href="portateis.html?id=${portatil.id}" class="badge badge-link">${code}</a>`;
+    }
+    return `<span class="badge badge-blue">${code}</span>`;
+  }).join(' ');
+}
+
 function filterTable() {
   const q = document.getElementById('search-input').value.toLowerCase();
   renderTable(allDocs.filter(u =>
-    (u.nome + u.cargo + u.setor + u.chefe).toLowerCase().includes(q)
+    (u.nome + u.cargo + u.setor + u.chefe + (u.pcCodigos || []).join(' ')).toLowerCase().includes(q)
   ));
 }
 
@@ -235,17 +259,22 @@ async function saveUtilizador() {
   const nome = document.getElementById('f-nome').value.trim();
   if (!nome) { showToast('O nome é obrigatório.', 'error'); return; }
 
+  await loadPortateisMap();
+  const pcCodigos = tagsPc.getTags();
+  const pcs = pcCodigos.map(code => pcMap[code]?.id).filter(Boolean);
+
   const data = {
     nome,
-    cargo:       document.getElementById('f-cargo').value.trim(),
-    setor:       document.getElementById('f-setor').value.trim(),
-    chefe:       document.getElementById('f-chefe').value.trim(),
-    pcCodigos:   tagsPc.getTags(),
-    emails:      tagsEmail.getTags(),
-    programas:   tagsProgramas.getTags(),
-    pstCaminhos: tagsPst.getTags(),
-    impressoras: tagsImpressoras.getTags(),
-    updatedAt:   firebase.firestore.FieldValue.serverTimestamp(),
+    cargo:         document.getElementById('f-cargo').value.trim(),
+    setor:         document.getElementById('f-setor').value.trim(),
+    chefe:         document.getElementById('f-chefe').value.trim(),
+    pcCodigos,
+    pcs,
+    emails:        tagsEmail.getTags(),
+    programas:     tagsProgramas.getTags(),
+    pstCaminhos:   tagsPst.getTags(),
+    impressoras:   tagsImpressoras.getTags(),
+    updatedAt:     firebase.firestore.FieldValue.serverTimestamp(),
   };
 
   try {
@@ -302,7 +331,7 @@ function viewUtilizador(id) {
     ${row('Cargo',      u.cargo)}
     ${row('Setor',      u.setor)}
     ${row('Chefe',      u.chefe)}
-    ${row('PC Código(s)', tags(u.pcCodigos))}
+    ${row('PC Código(s)', renderPcCodes(u.pcCodigos))}
     ${row('Emails',     tags(u.emails))}
     ${row('Programas',  tags(u.programas))}
     ${row('PST Caminhos', tags(u.pstCaminhos))}
@@ -322,7 +351,6 @@ async function deleteUtilizador(id, nome) {
   }
 }
 
-// Override openModal to clear form on new
 const _openModal = window.openModal;
 document.querySelector('[onclick="openModal(\'modal-utilizador\')"]')
   ?.setAttribute('onclick', 'openNewModal()');

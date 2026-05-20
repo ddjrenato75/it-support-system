@@ -97,7 +97,8 @@
         </div>
         <div class="form-group">
           <label>Com quem está?</label>
-          <input type="text" id="f-comquem" placeholder="Nome do utilizador"/>
+          <input type="text" id="f-comquem" list="user-list" placeholder="Nome do utilizador"/>
+          <datalist id="user-list"></datalist>
         </div>
         <div class="form-group">
           <label>Local</label>
@@ -254,21 +255,43 @@
 let allDocs = [];
 let tagsUtis;
 let currentPcId = null;
+let userMap = {};
 
-requireAuth('../index.html').then(() => {
+requireAuth('../index.html').then(async () => {
   loadSidebar('portateis');
-  loadPortateis();
+  await loadUsersMap();
+  await loadPortateis();
   tagsUtis = initTagsInput('tags-utis', 'f-utilizadores');
 
-  // Tab navigation for form
   initTabs('#form-tabs');
   initTabs('#detail-tabs');
 
-  // Pre-fill datetime for maintenance
+  const openId = getQueryParam('id');
+  if (openId) viewPortatil(openId);
+
   const now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
   document.getElementById('m-data').value = now.toISOString().slice(0,16);
 });
+
+async function loadUsersMap() {
+  const snap = await db.collection('utilizadores').get();
+  userMap = {};
+  const list = document.getElementById('user-list');
+  if (list) list.innerHTML = '';
+
+  snap.docs.forEach(doc => {
+    const user = doc.data();
+    if (!user.nome) return;
+    const key = user.nome.toLowerCase();
+    userMap[key] = { id: doc.id, nome: user.nome };
+    if (list) {
+      const option = document.createElement('option');
+      option.value = user.nome;
+      list.appendChild(option);
+    }
+  });
+}
 
 async function loadPortateis() {
   const snap = await db.collection('portateis').orderBy('pcCodigo').get();
@@ -292,12 +315,12 @@ function renderTable(data) {
       <td><span class="badge badge-blue">💻 ${p.pcCodigo}</span></td>
       <td>${p.modelo || '—'}</td>
       <td>${statusBadge(p.status)}</td>
-      <td>${p.comQuem || '—'}</td>
+      <td>${renderUserLink(p.utilizadorAtualId, p.comQuem)}</td>
       <td>${p.local || '—'}</td>
       <td>${p.processador || '—'}</td>
       <td>${p.garantia || '—'}</td>
       <td>
-        <div style="display:flex;gap:6px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button class="btn btn-secondary btn-sm" onclick="viewPortatil('${p.id}')">👁 Ver</button>
           <button class="btn btn-secondary btn-sm" onclick="editPortatil('${p.id}')">✏️</button>
           <button class="btn btn-danger btn-sm" onclick="deletePortatil('${p.id}','${p.pcCodigo}')">🗑</button>
@@ -306,12 +329,19 @@ function renderTable(data) {
     </tr>`).join('');
 }
 
+function renderUserLink(userId, name) {
+  if (userId) {
+    return `<a href="utilizadores.html?id=${userId}" class="badge badge-link">${name || 'Utilizador'}</a>`;
+  }
+  return name ? `<span>${name}</span>` : '—';
+}
+
 function filterTable() {
   const q  = document.getElementById('search-input').value.toLowerCase();
   const st = document.getElementById('filter-status').value;
   renderTable(allDocs.filter(p =>
     (!st || p.status === st) &&
-    (p.pcCodigo + p.modelo + p.numSerie + p.comQuem).toLowerCase().includes(q)
+    (p.pcCodigo + p.modelo + p.numSerie + (p.comQuem || '')).toLowerCase().includes(q)
   ));
 }
 
@@ -324,7 +354,6 @@ function clearForm() {
   document.getElementById('f-status').value = 'Ativo';
   tagsUtis.setTags([]);
   document.getElementById('modal-title').textContent = 'Novo Portátil';
-  // reset to first tab
   document.querySelectorAll('#form-tabs .tab')[0].click();
 }
 
@@ -333,42 +362,65 @@ function openNewPortatil() {
   openModal('modal-portatil');
 }
 
+function normalizeName(name) {
+  return name ? name.trim().toLowerCase() : '';
+}
+
 async function savePortatil() {
-  const id     = document.getElementById('doc-id').value;
+  const id = document.getElementById('doc-id').value;
   const codigo = document.getElementById('f-pccodigo').value.trim();
   if (!codigo) { showToast('O PC Código é obrigatório.', 'error'); return; }
 
+  const nomeUtilizador = document.getElementById('f-comquem').value.trim();
+  const userEntry = userMap[normalizeName(nomeUtilizador)];
+  const usuarioAtualId = userEntry?.id || null;
+  const usuariosHistorico = tagsUtis.getTags();
+  const usuariosHistoricoIds = usuariosHistorico
+    .map(name => userMap[normalizeName(name)]?.id)
+    .filter(Boolean);
+
   const data = {
-    pcCodigo:         codigo,
-    status:           document.getElementById('f-status').value,
-    comQuem:          document.getElementById('f-comquem').value.trim(),
-    local:            document.getElementById('f-local').value.trim(),
-    modelo:           document.getElementById('f-modelo').value.trim(),
-    numSerie:         document.getElementById('f-serie').value.trim(),
-    processador:      document.getElementById('f-cpu').value.trim(),
-    memoria:          document.getElementById('f-ram').value.trim(),
-    hd:               document.getElementById('f-hd').value.trim(),
-    carregadorMarca:  document.getElementById('f-carregador-marca').value.trim(),
-    carregadorVolt:   document.getElementById('f-carregador-volt').value.trim(),
-    macEthernet:      document.getElementById('f-mac-eth').value.trim(),
-    macWifi:          document.getElementById('f-mac-wifi').value.trim(),
-    dataAquisicao:    document.getElementById('f-data-aquis').value,
-    garantia:         document.getElementById('f-garantia').value,
-    utilizadores:     tagsUtis.getTags(),
-    updatedAt:        firebase.firestore.FieldValue.serverTimestamp(),
+    pcCodigo:          codigo,
+    status:            document.getElementById('f-status').value,
+    comQuem:           nomeUtilizador,
+    utilizadorAtualId: usuarioAtualId,
+    local:             document.getElementById('f-local').value.trim(),
+    modelo:            document.getElementById('f-modelo').value.trim(),
+    numSerie:          document.getElementById('f-serie').value.trim(),
+    processador:       document.getElementById('f-cpu').value.trim(),
+    memoria:           document.getElementById('f-ram').value.trim(),
+    hd:                document.getElementById('f-hd').value.trim(),
+    carregadorMarca:   document.getElementById('f-carregador-marca').value.trim(),
+    carregadorVolt:    document.getElementById('f-carregador-volt').value.trim(),
+    macEthernet:       document.getElementById('f-mac-eth').value.trim(),
+    macWifi:           document.getElementById('f-mac-wifi').value.trim(),
+    dataAquisicao:     document.getElementById('f-data-aquis').value,
+    garantia:          document.getElementById('f-garantia').value,
+    utilizadores:      usuariosHistorico,
+    usuariosHistoricoIds,
+    updatedAt:         firebase.firestore.FieldValue.serverTimestamp(),
   };
 
   try {
+    let docRef;
     if (id) {
       await db.collection('portateis').doc(id).update(data);
+      docRef = db.collection('portateis').doc(id);
       showToast('Portátil atualizado!', 'success');
     } else {
       data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-      await db.collection('portateis').add(data);
+      docRef = await db.collection('portateis').add(data);
       showToast('Portátil criado!', 'success');
     }
+
+    if (usuarioAtualId) {
+      await db.collection('utilizadores').doc(usuarioAtualId)
+        .update({ pcs: firebase.firestore.FieldValue.arrayUnion(docRef.id) });
+    }
+
     closeModal('modal-portatil');
     clearForm();
+    await loadUsersMap();
     loadPortateis();
   } catch(e) {
     showToast('Erro ao guardar: ' + e.message, 'error');
@@ -417,11 +469,16 @@ async function viewPortatil(id) {
     ? arr.map(t=>`<span class="badge badge-blue" style="margin:2px">${t}</span>`).join('')
     : '—';
 
+  const historyLinks = (p.usuariosHistorico || []).map(name => {
+    const entry = userMap[normalizeName(name)];
+    return entry ? `<a href="utilizadores.html?id=${entry.id}" class="badge badge-link">${name}</a>` : `<span class="badge badge-blue">${name}</span>`;
+  }).join(' ');
+
   document.getElementById('dtab-geral').innerHTML = `
     ${row('Status',       statusBadge(p.status))}
-    ${row('Com quem está', p.comQuem)}
+    ${row('Com quem está', renderUserLink(p.utilizadorAtualId, p.comQuem))}
     ${row('Local',        p.local)}
-    ${row('Utilizadores', tags(p.utilizadores))}
+    ${row('Utilizadores', historyLinks || '—')}
   `;
 
   document.getElementById('dtab-hardware').innerHTML = `
@@ -439,7 +496,6 @@ async function viewPortatil(id) {
     ${row('MAC Wi-Fi',    p.macWifi)}
   `;
 
-  // Set up add maintenance button
   document.getElementById('btn-add-manut').onclick = () => {
     document.getElementById('manut-pc-id').value     = id;
     document.getElementById('manut-pc-codigo').value = p.pcCodigo;
@@ -453,8 +509,6 @@ async function viewPortatil(id) {
   };
 
   loadManutencoes(id);
-
-  // Reset to first tab
   document.querySelectorAll('#detail-tabs .tab')[0].click();
   openModal('modal-detalhe');
 }

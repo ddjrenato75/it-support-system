@@ -110,6 +110,12 @@ function formatDateTime(ts) {
   return d.toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+// ── QUERY STRING HELPERS ─────────────────────────────────────
+function getQueryParam(name) {
+  const params = new URLSearchParams(window.location.search);
+  return params.get(name);
+}
+
 // ── SIDEBAR MOBILE TOGGLE ─────────────────────────────────────
 function initSidebar() {
   const toggle = document.getElementById('sidebar-toggle');
